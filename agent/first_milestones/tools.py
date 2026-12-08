@@ -62,31 +62,59 @@ def find_breached_chains(state_code: str, limit: int = 15) -> dict:
 
 
 def find_bounce_hubs(state_code: str) -> dict:
-    """Rank intake coordinators by how many >45-day chains pass through them, next to their own
+    """Rank intake coordinators by how many >45-day chains pass THROUGH them, next to their own
     (often healthy-looking) internal wait, to show why a flat waitlist sort misses them.
+
+    Uses a graph traversal: clinic -> coordinator (the middle node) -> 1-3 more hops, with
+    case_chain_id correlated across every hop. Falls back to a SQL aggregate if the GQL fails.
 
     Args:
         state_code: Two-letter state, e.g. "MS".
+    Returns:
+        hubs with provider_id, name, median_internal_wait_days, active_waitlist_count,
+        breached_episodes, and `method` ("graph" or "sql_fallback").
     """
+    gql = f"""
+    GRAPH {DATASET}.ReferralGraph
+    MATCH (clinic:CareNode {{node_role: 'Screening_Pediatric_Clinic'}})
+          -[e1:ReferralHandoff]->
+          (coord:CareNode {{node_role: 'Part_C_Intake_Coordinator'}})
+          -[rest:ReferralHandoff]->{{1,3}}
+          (dest:CareNode)
+    WHERE clinic.state_code = @state
+      AND (SELECT COUNTIF(h.case_chain_id != e1.case_chain_id) FROM UNNEST(rest) AS h) = 0
+    LET chain_wait = e1.handoff_wait_days + (SELECT SUM(h.handoff_wait_days) FROM UNNEST(rest) AS h)
+    FILTER chain_wait > {CEILING}
+    RETURN coord.provider_id AS provider_id,
+           coord.synthetic_organization_name AS synthetic_organization_name,
+           coord.median_internal_wait_days AS median_internal_wait_days,
+           coord.active_waitlist_count AS active_waitlist_count,
+           COUNT(DISTINCT e1.case_chain_id) AS breached_episodes
+    ORDER BY breached_episodes DESC
+    """
+    params = [bigquery.ScalarQueryParameter("state", "STRING", state_code)]
+    try:
+        hubs = _run(gql, params)
+        if hubs:
+            return {"method": "graph", "hubs": hubs}
+    except Exception as exc:  # GQL syntax/reservation problems: keep the demo working
+        print(f"find_bounce_hubs GQL failed, using SQL fallback: {exc}")
     sql = f"""
     WITH ep AS (
       SELECT case_chain_id, SUM(handoff_wait_days) AS total_wait,
-             COUNTIF(transmission_channel = 'paper_fax') AS fax_hops,
              ARRAY_AGG(target_provider_id ORDER BY hop_sequence LIMIT 1)[OFFSET(0)] AS coordinator_id
       FROM {DATASET}.deidentified_part_c_referral_logs
       GROUP BY case_chain_id
     )
     SELECT p.provider_id, p.synthetic_organization_name,
            p.median_internal_wait_days, p.active_waitlist_count,
-           COUNT(*) AS routed_episodes,
-           COUNTIF(ep.total_wait > {CEILING}) AS breached_episodes,
-           SUM(ep.fax_hops) AS fax_hops
+           COUNTIF(ep.total_wait > {CEILING}) AS breached_episodes
     FROM ep JOIN {DATASET}.pediatric_and_ei_provider_directory p ON p.provider_id = ep.coordinator_id
     WHERE p.state_code = @state AND p.node_role = 'Part_C_Intake_Coordinator'
     GROUP BY 1, 2, 3, 4
     ORDER BY breached_episodes DESC
     """
-    return {"hubs": _run(sql, [bigquery.ScalarQueryParameter("state", "STRING", state_code)])}
+    return {"method": "sql_fallback", "hubs": _run(sql, params)}
 
 
 def recommend_pathway(state_code: str, tract_geoid: str = "", needs_medicaid: bool = True,
@@ -226,7 +254,8 @@ def analyze_state(state_code: str = "MS", tract_geoid: str = "", needs_medicaid:
         observed = [{"hop": h["hop"], "from": h["from_org"], "to": h["to_org"],
                      "channel": h["channel"], "wait_days": h["wait_days"]}
                     for h in get_chain_hops(worst["chain_id"])["hops"]]
-    hubs = find_bounce_hubs(state_code)["hubs"]
+    hub_res = find_bounce_hubs(state_code)
+    hubs = hub_res["hubs"]
     top_hub = hubs[0] if hubs else None
     rec = recommend_pathway(state_code, tract_geoid, needs_medicaid, needs_bilingual)
     intake = {r["coordinator_id"]: r["avg_clinic_to_intake_days"] for r in rec["electronic_clinic_to_intake"]}
@@ -252,7 +281,7 @@ def analyze_state(state_code: str = "MS", tract_geoid: str = "", needs_medicaid:
     return _clean({
         "ceiling_days": CEILING, "state": state_code, "tract_used": rec["tract_used"],
         "observed_path": observed, "observed_total_days": sum(h["wait_days"] for h in observed),
-        "bounce_hub": top_hub, "recommended_path": recommended, "recommended_total_days": total,
+        "bounce_hub": top_hub, "bounce_hub_method": hub_res["method"], "recommended_path": recommended, "recommended_total_days": total,
         "recommended_within_45_days": bool(recommended) and total <= CEILING, "hub_checks": hub_checks,
         "equity_audit": [{"tract": t["tract"], "breach_rate": t["breach_rate"], "under5": t["under5"]}
                          for t in audit]})
