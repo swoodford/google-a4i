@@ -7,6 +7,7 @@ import {
   Table2,
 } from 'lucide-react';
 import { ObservatoryDatasetResponse } from '../types/domain';
+import { LiveChartsPanel } from './LiveCharts';
 
 interface Tab5EquityAndBounceAuditProps {
   observatoryData: ObservatoryDatasetResponse;
@@ -28,6 +29,8 @@ export const Tab5EquityAndBounceAudit: React.FC<
           Demonstrating why flat SQL waitlist rankings misdiagnose systemic bottlenecks compared to multi-hop ISO GQL traversal, followed by a strict post-output demographic fairness audit.
         </p>
       </div>
+
+      <LiveChartsPanel data={observatoryData} />
 
       {/* TOP SECTION: "Why Flat SQL Lies vs. Multi-Hop Graph Truth" */}
       <section
