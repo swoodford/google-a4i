@@ -24,7 +24,7 @@ class BounceHub(BaseModel):
 
 class TractAudit(BaseModel):
     tract: str
-    breach_rate: float
+    breach_rate: float = Field(description="Fraction between 0 and 1, e.g. 0.67 for 67%. Not a percent.")
     under5: int
 
 

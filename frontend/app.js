@@ -52,6 +52,8 @@ function pathHtml(title, hops, ceiling) {
     <div class="total ${ok ? "ok" : "bad"}">${total} / ${ceiling} days — ${ok ? "within" : "breaches"} the 45-day limit</div><ol>${steps}</ol></section>`;
 }
 
+const frac = r => (r > 1 ? r / 100 : r); // accept 0-1 or percent
+
 function render(b) {
   const h = b.bounce_hub;
   $("#out").className = "";
@@ -61,7 +63,7 @@ function render(b) {
     <section><h2>Top bounce hub</h2><b>${esc(h.provider)}</b> — internal wait ${h.internal_wait_days}d, <b>${h.breached_cases}</b> breached cases.
       <p class="mute">${esc(h.why_flat_sort_missed_it)}</p></section>
     <section><h2>Equity audit</h2><table><tr><th>Tract</th><th>Under-5</th><th>Breach rate</th></tr>
-      ${b.equity_audit.map(r => `<tr><td>${esc(r.tract)}</td><td>${r.under5}</td><td><div class="meter"><i style="width:${r.breach_rate * 100}%"></i></div>${Math.round(r.breach_rate * 100)}%</td></tr>`).join("")}</table></section>
+      ${b.equity_audit.map(r => `<tr><td>${esc(r.tract)}</td><td>${r.under5}</td><td><div class="meter"><i style="width:${frac(r.breach_rate) * 100}%"></i></div>${Math.round(frac(r.breach_rate) * 100)}%</td></tr>`).join("")}</table></section>
     <section class="note"><h2>Note for the caregiver</h2>${esc(b.caregiver_note)}</section></div>`;
 }
 
