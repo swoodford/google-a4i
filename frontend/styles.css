@@ -18,3 +18,11 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 4px;
 .meter{height:8px;background:#eef0f5;border-radius:4px;min-width:120px}.meter i{display:block;height:100%;background:var(--bad);border-radius:4px}
 .note{border-left:4px solid var(--ok);background:#f1faf5}
 .steps{list-style:none;padding:0;margin:6px 0}.steps li{padding:3px 0}.steps .done{color:var(--ok)}.steps .now{color:var(--ink);font-weight:600}
+.chart{width:100%;height:auto;display:block}.chart text{font-family:system-ui,sans-serif}
+.nlabel{font-size:12px;font-weight:600;fill:#1f2430}.nlabel2{font-size:11px;fill:#667}.elabel{font-size:11px;fill:#667}
+.lane{font-size:12px;font-weight:700;fill:#1f2430}.seg{font-size:11px;font-weight:600;fill:#fff}.total{font-size:12px;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;border-top:4px solid var(--mute)}
+.kpi b{display:block;font-size:28px;line-height:1.1}.kpi span{color:var(--mute);font-size:13px}
+.kpi.ok{border-top-color:var(--ok)}.kpi.ok b{color:var(--ok)}.kpi.bad{border-top-color:var(--bad)}.kpi.bad b{color:var(--bad)}
+details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-size:14px}

@@ -95,15 +95,20 @@ function pathHtml(title, hops, ceiling) {
 const frac = r => (r > 1 ? r / 100 : r); // accept 0-1 or percent
 
 function render(b) {
-  const h = b.bounce_hub;
+  const h = b.bounce_hub, C = window.Charts;
+  const steps = (title, hops, ceiling) => { const t = hops.reduce((n, x) => n + x.wait_days, 0);
+    return `<details><summary>${title} (${t} / ${ceiling} days)</summary><ol>${hops.map(x =>
+      `<li>${esc(x.from)} → ${esc(x.to)}<span class="tag ${x.channel === "paper_fax" ? "fax" : ""}">${esc(x.channel)}</span> ${x.wait_days}d</li>`).join("")}</ol></details>`; };
   $("#out").className = "";
   $("#out").innerHTML = `<div style="display:grid;gap:16px">
-    ${pathHtml("Observed path (current routing)", b.observed_path, b.ceiling_days)}
-    ${pathHtml("Recommended ≤45-day path", b.recommended_path, b.ceiling_days)}
+    ${C.kpis(b)}
+    <section><h2>Referral network: where the clock is lost</h2>${C.network(b)}
+      <p class="mute">Edge width = days waited. Pulsing ring = top bounce hub. Shared nodes sit between the two routes.</p></section>
+    <section><h2>Cumulative days vs. the 45-day limit</h2>${C.timeline(b)}
+      ${steps("Observed hops", b.observed_path, b.ceiling_days)}${steps("Recommended hops", b.recommended_path, b.ceiling_days)}</section>
     <section><h2>Top bounce hub</h2><b>${esc(h.provider)}</b> — internal wait ${h.internal_wait_days}d, <b>${h.breached_cases}</b> breached cases.
       <p class="mute">${esc(h.why_flat_sort_missed_it)}</p></section>
-    <section><h2>Equity audit</h2><table><tr><th>Tract</th><th>Under-5</th><th>Breach rate</th></tr>
-      ${b.equity_audit.map(r => `<tr><td>${esc(r.tract)}</td><td>${r.under5}</td><td><div class="meter"><i style="width:${frac(r.breach_rate) * 100}%"></i></div>${Math.round(frac(r.breach_rate) * 100)}%</td></tr>`).join("")}</table></section>
+    <section><h2>Equity audit: breach rate by tract</h2>${C.equity(b)}</section>
     <section class="note"><h2>Note for the caregiver</h2>${esc(b.caregiver_note)}</section></div>`;
 }
 
