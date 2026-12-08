@@ -26,7 +26,7 @@ async function fetchBrief(query) {
     return r.json();
   }
   $("#src").textContent = "live";
-  const app = cfg.APP_NAME || "agent", user = "web";
+  const app = cfg.APP_NAME || "first_milestones", user = "web";
   if (!session) {
     session = "s-" + Math.random().toString(36).slice(2, 10);
     await adk(`/apps/${app}/users/${user}/sessions/${session}`);

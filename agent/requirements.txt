@@ -1,0 +1,4 @@
+google-adk>=1.0.0
+google-cloud-bigquery>=3.20.0
+google-auth
+pydantic>=2
