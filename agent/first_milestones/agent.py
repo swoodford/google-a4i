@@ -13,8 +13,8 @@ from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnecti
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 
 from .brief_schema import Brief
-from .tools import (equity_audit, find_bounce_hubs, find_breached_chains, get_chain_hops,
-                    recommend_pathway)
+from .tools import (analyze_state, equity_audit, find_bounce_hubs, find_breached_chains,
+                    get_chain_hops, recommend_pathway)
 
 MODEL = os.environ.get("MODEL", "gemini-2.5-flash")
 BQ_MCP_URL = os.environ.get("BQ_MCP_URL", "https://bigquery.googleapis.com/mcp")  # unverified default
@@ -26,7 +26,8 @@ def _bq_headers(_ctx=None) -> dict:
     return {"Authorization": f"Bearer {creds.token}", "x-goog-user-project": project or ""}
 
 
-tools = [find_breached_chains, get_chain_hops, find_bounce_hubs, recommend_pathway, equity_audit]
+tools = [analyze_state, find_breached_chains, get_chain_hops, find_bounce_hubs, recommend_pathway,
+         equity_audit]
 if BQ_MCP_URL:  # Google-managed BigQuery MCP server (connects lazily on first use)
     tools.append(McpToolset(connection_params=StreamableHTTPConnectionParams(url=BQ_MCP_URL),
                             header_provider=_bq_headers))
@@ -38,18 +39,15 @@ analyst = LlmAgent(
     output_key="analysis",
     instruction="""You support an internal IDEA Part C intake coordinator. The 45-day IFSP limit is 45
 days total. You do not diagnose; all data is synthetic. NEVER ask the user questions: assume defaults
-(state MS, Medicaid and bilingual required) and say what you assumed. Always do ALL of these steps:
-1. find_breached_chains, then get_chain_hops on the worst chain -> the observed path (every hop with
-   from, to, channel, wait_days, and total).
-2. find_bounce_hubs -> the top bounce hub: its internal wait, breached episodes, fax hops, and why a
-   flat waitlist sort misses it (own wait looks healthy; paper_fax handoffs cause downstream re-referrals).
-3. recommend_pathway (leave tract empty if the user gave none) -> choose the nearest eligible evaluation
-   hub. Build the recommended path: the chain's origin clinic -> an intake coordinator with an
-   electronic route -> that hub, using the electronic average waits returned. Sum the waits and state
-   whether the total is <= 45; if not, say so honestly.
-4. equity_audit -> neighborhoods hit hardest by >45-day breaches.
-Report every number exactly from tool results; never invent data. End with a plain-language caregiver
-note (about 6th-grade reading level, no jargon) naming the next step and who will contact them.""",
+(state MS, Medicaid and bilingual required) and say what you assumed.
+Call analyze_state ONCE first (pass the state and tract only if the user gave them). It returns the
+observed breached path, the bounce hub, the recommended path with its total, and the equity audit.
+Use the other tools only if the user asks something analyze_state does not cover.
+Write your answer as: the observed path and total; the bounce hub and one sentence on why a flat
+waitlist sort misses it (its own wait looks healthy, but paper_fax handoffs cause re-referrals); the
+recommended path and whether the total is <= 45 (say honestly if not); the equity audit; and a
+plain-language caregiver note (about 6th-grade reading level, no jargon) with the next step.
+Report every number exactly as returned; never invent data.""",
 )
 
 formatter = LlmAgent(
