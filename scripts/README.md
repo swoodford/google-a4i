@@ -19,6 +19,7 @@ From the **root of the repo**, in Cloud Shell:
 bash scripts/load.sh              # loads Mississippi (MS)—the default
 bash scripts/load.sh AL           # Alabama (leading-zero FIPS 01)
 bash scripts/load.sh CA           # California (leading-zero FIPS 06)
+bash scripts/load.sh ALL          # load all six states at once (IDs embed the state, so no collisions)
 bash scripts/load.sh --list       # show every pre-staged state
 bash scripts/load.sh --help       # usage
 ```

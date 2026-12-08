@@ -154,13 +154,16 @@ resolve_state() {
   [[ "${raw}" != *".."* && "${raw}" != *"/"* ]] \
     || fail "Invalid state argument '${raw}'."
   STATE="$(printf '%s' "${raw}" | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
-  [[ "${STATE}" =~ ^[A-Z]{2}$ ]] \
-    || fail "'${raw}' is not a two-letter state abbreviation. Try: bash scripts/load.sh MS"
+  [[ "${STATE}" =~ ^[A-Z]{2}$ || "${STATE}" == "ALL" ]] \
+    || fail "'${raw}' is not a two-letter state abbreviation (or ALL). Try: bash scripts/load.sh MS"
+  if [[ "${STATE}" == "ALL" && -n "${SNAPSHOT_BUCKET}" ]]; then
+    fail "ALL loads from the repo data/*.parquet files; unset A4I_SNAPSHOT_BUCKET to use it."
+  fi
   STATE_LABEL="${STATE_NAMES[${STATE}]:-${STATE}}"
   if [[ -n "${SNAPSHOT_BUCKET}" ]]; then
     SRC="gs://${SNAPSHOT_BUCKET}/${SNAPSHOT_PREFIX}/${STATE}"
   else
-    [[ -n "${STATE_NAMES[${STATE}]:-}" ]] || {
+    [[ "${STATE}" == "ALL" || -n "${STATE_NAMES[${STATE}]:-}" ]] || {
       echo
       bold "State '${STATE}' is not in the six pre-staged starter states."
       echo
@@ -268,20 +271,22 @@ ensure_dataset() {
 
 build_local_filter_sql() {
   local table="$1"
+  local where="WHERE state_code = '${STATE}'"
+  [[ "${STATE}" == "ALL" ]] && where="WHERE TRUE"
   local fq_dest="\`${PROJECT_ID}.${DATASET}.${table}\`"
   local fq_raw="\`${PROJECT_ID}.${DATASET}._raw_${table}\`"
   case "${table}" in
     acs_under5_tract_demographics|pediatric_and_ei_provider_directory)
-      printf 'CREATE OR REPLACE TABLE %s AS SELECT * REPLACE (LPAD(census_tract_geoid, 11, '\''0'\'') AS census_tract_geoid, LPAD(county_fips, 5, '\''0'\'') AS county_fips) FROM %s WHERE state_code = '\''%s'\''' \
-        "${fq_dest}" "${fq_raw}" "${STATE}"
+      printf 'CREATE OR REPLACE TABLE %s AS SELECT * REPLACE (LPAD(census_tract_geoid, 11, '\''0'\'') AS census_tract_geoid, LPAD(county_fips, 5, '\''0'\'') AS county_fips) FROM %s %s' \
+        "${fq_dest}" "${fq_raw}" "${where}"
       ;;
     deidentified_part_c_referral_logs)
-      printf 'CREATE OR REPLACE TABLE %s AS SELECT * REPLACE (LPAD(child_home_tract_geoid, 11, '\''0'\'') AS child_home_tract_geoid) FROM %s WHERE state_code = '\''%s'\''' \
-        "${fq_dest}" "${fq_raw}" "${STATE}"
+      printf 'CREATE OR REPLACE TABLE %s AS SELECT * REPLACE (LPAD(child_home_tract_geoid, 11, '\''0'\'') AS child_home_tract_geoid) FROM %s %s' \
+        "${fq_dest}" "${fq_raw}" "${where}"
       ;;
     *)
-      printf 'CREATE OR REPLACE TABLE %s AS SELECT * FROM %s WHERE state_code = '\''%s'\''' \
-        "${fq_dest}" "${fq_raw}" "${STATE}"
+      printf 'CREATE OR REPLACE TABLE %s AS SELECT * FROM %s %s' \
+        "${fq_dest}" "${fq_raw}" "${where}"
       ;;
   esac
 }

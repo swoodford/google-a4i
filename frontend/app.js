@@ -133,6 +133,8 @@ $("#f").addEventListener("submit", async e => {
 });
 
 const EXAMPLES = [
+  "Toddler in Texas, needs Spanish evaluation, Medicaid",
+  "24-month-old in New York, English-speaking, Medicaid",
   "20-month-old in tract 28133950200, needs Spanish speech evaluation, Medicaid",
   "Toddler in tract 28011950500, English-speaking, Medicaid",
   "18-month-old in tract 28027950700, private insurance, Spanish-speaking family",
