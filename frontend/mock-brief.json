@@ -1,0 +1,27 @@
+{
+  "_note": "MOCK response. All providers/logs are synthetic. This is the contract the agent backend should return.",
+  "case": { "case_chain_id": "SYN-CASE-0001", "child_age_months": 20, "tract": "SYN-TRACT-001", "needs": ["speech/autism evaluation", "Medicaid", "Spanish-bilingual"] },
+  "ceiling_days": 45,
+  "observed_path": [
+    { "hop": 1, "from": "SYN-PROV-0101 Screening Pediatric Clinic", "to": "SYN-PROV-0220 Intake Coordinator", "channel": "e_referral", "wait_days": 5 },
+    { "hop": 2, "from": "SYN-PROV-0220 Intake Coordinator", "to": "SYN-PROV-0340 Eval Hub A", "channel": "paper_fax", "wait_days": 31 },
+    { "hop": 3, "from": "SYN-PROV-0340 Eval Hub A", "to": "SYN-PROV-0355 Eval Hub B", "channel": "paper_fax", "wait_days": 34 }
+  ],
+  "recommended_path": [
+    { "hop": 1, "from": "SYN-PROV-0101 Screening Pediatric Clinic", "to": "SYN-PROV-0221 Intake Coordinator (e-referral)", "channel": "e_referral", "wait_days": 3 },
+    { "hop": 2, "from": "SYN-PROV-0221 Intake Coordinator (e-referral)", "to": "SYN-PROV-0360 Eval Hub C", "channel": "e_referral", "wait_days": 18,
+      "checks": { "medicaid": true, "bilingual": true, "part_c_vendor": true, "distance_miles": 12.4 } }
+  ],
+  "bounce_hub": {
+    "provider": "SYN-PROV-0220 Intake Coordinator",
+    "internal_wait_days": 5,
+    "breached_cases": 87,
+    "why_flat_sort_missed_it": "Its own wait looks healthy, but paper_fax handoffs trigger 3-4 hop re-referrals downstream."
+  },
+  "equity_audit": [
+    { "tract": "SYN-TRACT-001", "breach_rate": 0.42, "under5": 1180 },
+    { "tract": "SYN-TRACT-002", "breach_rate": 0.31, "under5": 940 },
+    { "tract": "SYN-TRACT-003", "breach_rate": 0.12, "under5": 1520 }
+  ],
+  "caregiver_note": "We found an evaluation team near you that accepts Medicaid and offers Spanish-speaking staff. Your referral will be sent electronically, so it should not get lost. Expect a call within 3 days. If you haven't heard by then, call your coordinator."
+}

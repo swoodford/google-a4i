@@ -1,0 +1,57 @@
+name: Deploy frontend to Cloud Run
+
+on:
+  push:
+    branches: [main, feature/frontend-cloud-run]
+    paths: ["frontend/**", ".github/workflows/deploy-frontend.yml"]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push supersedes a queued one.
+concurrency:
+  group: deploy-frontend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # required for Workload Identity Federation
+
+env:
+  SERVICE: first-milestones-ui
+  REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate mock contract is valid JSON
+        run: python3 -m json.tool frontend/mock-brief.json > /dev/null
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      # Optional: inject the backend URL into config.js at deploy time.
+      - name: Set API_URL
+        if: ${{ vars.API_URL != '' }}
+        run: echo 'window.APP_CONFIG = { API_URL: "${{ vars.API_URL }}" };' > frontend/config.js
+
+      - name: Deploy to Cloud Run (builds frontend/Dockerfile with Cloud Build)
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "$REGION" \
+            --source frontend \
+            --port 8080 \
+            --allow-unauthenticated
+
+      - name: Show URL
+        run: |
+          gcloud run services describe "$SERVICE" \
+            --project "${{ vars.GCP_PROJECT_ID }}" --region "$REGION" \
+            --format 'value(status.url)'

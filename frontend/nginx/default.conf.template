@@ -1,0 +1,7 @@
+server {
+  listen ${PORT};
+  root /usr/share/nginx/html;
+  index index.html;
+  location / { try_files $uri $uri/ /index.html; }
+  location = /config.js { add_header Cache-Control "no-store"; }
+}
