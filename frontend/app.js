@@ -18,9 +18,51 @@ function parseBrief(text) {
   try { return JSON.parse(t); } catch { throw new Error("Agent did not return brief JSON. Raw reply: " + text.slice(0, 300)); }
 }
 
-async function fetchBrief(query) {
+const TOOL_LABELS = {
+  analyze_state: "Querying the BigQuery property graph (multi-hop ISO GQL) and checking the 45-day clock",
+  find_breached_chains: "Tracing breached referral chains across 2–4 hops",
+  get_chain_hops: "Reading hop-by-hop detail for the worst chain",
+  find_bounce_hubs: "Ranking bounce hubs by breached cases",
+  recommend_pathway: "Finding eligible evaluation hubs (Medicaid, bilingual, distance)",
+  equity_audit: "Auditing breach rates by neighborhood",
+};
+
+// Reads ADK's /run_sse stream and reports each event as a step.
+async function runStreaming(body, onStep) {
+  const r = await fetch(cfg.API_URL.replace(/\/$/, "") + "/run_sse", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, streaming: false }) });
+  if (!r.ok || !r.body) throw new Error(`Agent request failed (${r.status})`);
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = "", lastText = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let k;
+    while ((k = buf.indexOf("\n\n")) >= 0) {
+      const chunk = buf.slice(0, k); buf = buf.slice(k + 2);
+      const line = chunk.split("\n").find(l => l.startsWith("data:"));
+      if (!line) continue;
+      let ev; try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+      if (ev.error || ev.errorMessage) throw new Error(ev.errorMessage || ev.error);
+      for (const p of (ev.content && ev.content.parts) || []) {
+        if (p.functionCall) onStep(TOOL_LABELS[p.functionCall.name] || `Calling tool ${p.functionCall.name}`);
+        else if (p.functionResponse) onStep(null, "tool");
+        else if (p.text) {
+          lastText = p.text;
+          onStep(ev.author === "formatter" ? "Assembling the structured brief" : "Writing findings and caregiver note");
+        }
+      }
+    }
+  }
+  if (!lastText) throw new Error("Agent returned no text.");
+  return parseBrief(lastText);
+}
+
+async function fetchBrief(query, onStep = () => {}) {
   if (!cfg.API_URL) {
     $("#src").textContent = "mock";
+    onStep("Loading mock brief");
     const r = await fetch("mock-brief.json");
     if (!r.ok) throw new Error("Request failed: " + r.status);
     return r.json();
@@ -28,15 +70,13 @@ async function fetchBrief(query) {
   $("#src").textContent = "live";
   const app = cfg.APP_NAME || "first_milestones", user = "web";
   if (!session) {
+    onStep("Starting a session with the agent");
     session = "s-" + Math.random().toString(36).slice(2, 10);
     await adk(`/apps/${app}/users/${user}/sessions/${session}`);
   }
-  const events = await adk("/run", { appName: app, userId: user, sessionId: session,
-    newMessage: { role: "user", parts: [{ text: query }] } });
-  const texts = events.filter(e => e.content && e.content.parts)
-    .flatMap(e => e.content.parts.filter(p => p.text).map(p => p.text));
-  if (!texts.length) throw new Error("Agent returned no text.");
-  return parseBrief(texts[texts.length - 1]);
+  onStep("Agent received the referral");
+  return runStreaming({ appName: app, userId: user, sessionId: session,
+    newMessage: { role: "user", parts: [{ text: query }] } }, onStep);
 }
 
 function pathHtml(title, hops, ceiling) {
@@ -69,10 +109,19 @@ function render(b) {
 
 $("#f").addEventListener("submit", async e => {
   e.preventDefault();
-  const t0 = Date.now();
-  const tick = () => { $("#out").textContent = `Analyzing referral network with Gemini… ${Math.round((Date.now() - t0) / 1000)}s (this can take up to a minute)`; };
-  tick(); const timer = setInterval(tick, 1000);
-  try { render(await fetchBrief($("#q").value)); }
+  const t0 = Date.now(), steps = []; // {label, done}
+  const draw = () => {
+    const secs = Math.round((Date.now() - t0) / 1000);
+    $("#out").innerHTML = `<section><h2>Working… ${secs}s</h2><ul class="steps">${steps.map((st, i) =>
+      `<li class="${st.done ? "done" : "now"}">${st.done ? "✓" : "◌"} ${esc(st.label)}</li>`).join("")}</ul></section>`;
+  };
+  const onStep = (label, kind) => {
+    if (kind === "tool" && steps.length) { steps[steps.length - 1].done = true; steps.push({ label: "Graph results received", done: true }); }
+    else if (label) { if (steps.length) steps[steps.length - 1].done = true; steps.push({ label, done: false }); }
+    draw();
+  };
+  draw(); const timer = setInterval(draw, 1000);
+  try { render(await fetchBrief($("#q").value, onStep)); }
   catch (err) { $("#out").innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
   finally { clearInterval(timer); }
 });

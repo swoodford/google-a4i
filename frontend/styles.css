@@ -17,3 +17,4 @@ ol{padding-left:20px;margin:6px 0}li{margin:4px 0}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);font-size:14px}
 .meter{height:8px;background:#eef0f5;border-radius:4px;min-width:120px}.meter i{display:block;height:100%;background:var(--bad);border-radius:4px}
 .note{border-left:4px solid var(--ok);background:#f1faf5}
+.steps{list-style:none;padding:0;margin:6px 0}.steps li{padding:3px 0}.steps .done{color:var(--ok)}.steps .now{color:var(--ink);font-weight:600}
