@@ -89,20 +89,26 @@ def find_bounce_hubs(state_code: str) -> dict:
     return {"hubs": _run(sql, [bigquery.ScalarQueryParameter("state", "STRING", state_code)])}
 
 
-def recommend_pathway(state_code: str, tract_geoid: str, needs_medicaid: bool = True,
+def recommend_pathway(state_code: str, tract_geoid: str = "", needs_medicaid: bool = True,
                       needs_bilingual: bool = True) -> dict:
     """Find evaluation hubs that satisfy the child's constraints, nearest to their home tract,
     with the historical e-referral vs paper_fax handoff wait into each hub.
 
     Args:
         state_code: Two-letter state.
-        tract_geoid: 11-character census tract GEOID (string, keep leading zeros).
+        tract_geoid: 11-character census tract GEOID (string, keep leading zeros). Leave empty
+            to use the state's highest-need tract (most children under 5, then highest poverty).
         needs_medicaid: Require the hub to accept Medicaid.
         needs_bilingual: Require bilingual services.
     Returns:
         candidates with distance_km, internal wait, and avg inbound wait by channel. The caller
         must add each path's waits and confirm the total is <= 45 days.
     """
+    if not tract_geoid:
+        top = _run(f"""SELECT census_tract_geoid FROM {DATASET}.acs_under5_tract_demographics
+            WHERE state_code = @state ORDER BY children_under_5_count DESC, poverty_rate DESC LIMIT 1""",
+            [bigquery.ScalarQueryParameter("state", "STRING", state_code)])
+        tract_geoid = top[0]["census_tract_geoid"]
     sql = f"""
     SELECT p.provider_id, p.synthetic_organization_name, p.accepts_medicaid,
            p.bilingual_services_listed, p.active_waitlist_count, p.median_internal_wait_days,
@@ -122,7 +128,23 @@ def recommend_pathway(state_code: str, tract_geoid: str, needs_medicaid: bool = 
               bigquery.ScalarQueryParameter("tract", "STRING", tract_geoid),
               bigquery.ScalarQueryParameter("medicaid", "BOOL", needs_medicaid),
               bigquery.ScalarQueryParameter("bilingual", "BOOL", needs_bilingual)]
-    return {"candidates": _run(sql, params)}
+    candidates = _run(sql, params)
+    ids = [c["provider_id"] for c in candidates]
+    # Electronic (non-fax) routes: coordinator -> hub, and clinic -> coordinator, avg waits.
+    feeders = _run(f"""
+        SELECT l.target_provider_id AS hub_id, l.source_provider_id AS coordinator_id,
+               s.synthetic_organization_name AS coordinator, ROUND(AVG(l.handoff_wait_days), 1) AS avg_wait_days
+        FROM {DATASET}.deidentified_part_c_referral_logs l
+        JOIN {DATASET}.pediatric_and_ei_provider_directory s ON s.provider_id = l.source_provider_id
+        WHERE l.target_provider_id IN UNNEST(@ids) AND l.transmission_channel != 'paper_fax'
+        GROUP BY 1, 2, 3 ORDER BY avg_wait_days""", [bigquery.ArrayQueryParameter("ids", "STRING", ids)])
+    intake = _run(f"""
+        SELECT l.target_provider_id AS coordinator_id, ROUND(AVG(l.handoff_wait_days), 1) AS avg_clinic_to_intake_days
+        FROM {DATASET}.deidentified_part_c_referral_logs l
+        WHERE l.transmission_channel != 'paper_fax' AND l.hop_sequence = 1
+        GROUP BY 1""")
+    return {"tract_used": tract_geoid, "candidates": candidates,
+            "electronic_coordinator_to_hub": feeders, "electronic_clinic_to_intake": intake}
 
 
 def equity_audit(state_code: str) -> dict:
@@ -148,3 +170,25 @@ def equity_audit(state_code: str) -> dict:
     GROUP BY 1 ORDER BY breach_rate DESC
     """
     return {"tracts": _run(sql, [bigquery.ScalarQueryParameter("state", "STRING", state_code)])}
+
+
+def get_chain_hops(chain_id: str) -> dict:
+    """Hop-by-hop detail of one real referral episode (for the observed path).
+
+    Args:
+        chain_id: A case_chain_id from find_breached_chains, e.g. "CHAIN-MS-008".
+    Returns:
+        hops ordered by hop_sequence: from/to organization names, channel, wait_days,
+        plus total_wait_days.
+    """
+    sql = f"""
+    SELECT l.hop_sequence AS hop, s.synthetic_organization_name AS from_org,
+           t.synthetic_organization_name AS to_org, l.transmission_channel AS channel,
+           l.handoff_wait_days AS wait_days
+    FROM {DATASET}.deidentified_part_c_referral_logs l
+    JOIN {DATASET}.pediatric_and_ei_provider_directory s ON s.provider_id = l.source_provider_id
+    JOIN {DATASET}.pediatric_and_ei_provider_directory t ON t.provider_id = l.target_provider_id
+    WHERE l.case_chain_id = @chain ORDER BY l.hop_sequence
+    """
+    hops = _run(sql, [bigquery.ScalarQueryParameter("chain", "STRING", chain_id)])
+    return {"hops": hops, "total_wait_days": sum(h["wait_days"] for h in hops)}
