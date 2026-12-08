@@ -19,6 +19,13 @@ import {
   tryForwardToUpstreamAdk,
 } from './server/msPipelineStore.ts';
 import { ensureLiveData, getLiveDataset, getLiveStatus } from './server/liveData.ts';
+import {
+  adkAgentHost,
+  adkCaregiverNote,
+  adkClarifyChat,
+  adkRoutingInsight,
+  isAdkAgentConfigured,
+} from './server/adkAgent.ts';
 import type {
   CanonicalIntakeCase,
   ChatClarifyRequest,
@@ -66,7 +73,7 @@ async function startServer() {
       res.json({ ...getHealthSnapshot(), upstream_adk: upstream });
       return;
     }
-    res.json(getHealthSnapshot());
+    res.json({ ...getHealthSnapshot(), adk_agent: { configured: isAdkAgentConfigured(), host: adkAgentHost() } });
   });
 
   // 2. Live Mississippi Provider Directory & Waitlist State
@@ -239,6 +246,40 @@ async function startServer() {
     }
   });
 
+  // 8b. ADK agent cross-check for the active case (slow: Gemini + graph tools); the UI loads it in the background.
+  app.post('/api/routing/agent-insight', async (req, res) => {
+    const intake = (req.body as { intake_case?: CanonicalIntakeCase })?.intake_case;
+    if (!intake) {
+      res.status(400).json({ error: 'intake_case is required.' });
+      return;
+    }
+    if (!isAdkAgentConfigured()) {
+      res.json({ status: 'unavailable', source: 'adk' });
+      return;
+    }
+    const insight = await adkRoutingInsight(intake);
+    res.json(
+      insight
+        ? { status: 'ready', source: 'adk', hub_warning: insight.hub_warning, route_summary: insight.route_summary, tool_calls: insight.tool_calls }
+        : { status: 'unavailable', source: 'adk' }
+    );
+  });
+
+  // 8c. Agent-written bilingual caregiver note for the approved route.
+  app.post('/api/routing/agent-caregiver-note', async (req, res) => {
+    const { intake_case, pathway, due_date } = (req.body ?? {}) as {
+      intake_case?: CanonicalIntakeCase;
+      pathway?: PathwayRoute;
+      due_date?: string;
+    };
+    if (!intake_case || !pathway) {
+      res.status(400).json({ error: 'intake_case and pathway are required.' });
+      return;
+    }
+    const note = isAdkAgentConfigured() ? await adkCaregiverNote(intake_case, pathway, due_date ?? '') : null;
+    res.json(note ? { status: 'ready', source: 'adk', note } : { status: 'unavailable', source: 'adk' });
+  });
+
   // 9. Case Observatory & Post-Output Equity Audit Dataset
   app.get('/api/observatory/:stateCode', async (req, res) => {
     const stateCode = (req.params.stateCode?.toUpperCase() || 'MS') as StateCode;
@@ -266,7 +307,21 @@ async function startServer() {
         res.json(upstream);
         return;
       }
-      res.json(computeLiveClarificationChat(payload));
+      if (isAdkAgentConfigured()) {
+        const viaAgent = await adkClarifyChat(payload);
+        if (viaAgent) {
+          res.json(viaAgent);
+          return;
+        }
+        const fallback = computeLiveClarificationChat(payload);
+        res.json({
+          ...fallback,
+          reply_markdown: `${fallback.reply_markdown}\n\n_The ADK agent did not respond in time, so this answer came from the built-in engine._`,
+          source: 'engine',
+        });
+        return;
+      }
+      res.json({ ...computeLiveClarificationChat(payload), source: 'engine' });
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Clarification failed.',

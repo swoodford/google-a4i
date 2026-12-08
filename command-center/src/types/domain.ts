@@ -225,7 +225,17 @@ export interface PipelineExecutionMetadata {
   stages: PipelineStageTrace[];
 }
 
+/** Cross-check written by the deployed ADK agent (Gemini + live ReferralGraph tools). */
+export interface AgentInsight {
+  status: 'loading' | 'ready' | 'unavailable';
+  source: 'adk';
+  hub_warning?: string;
+  route_summary?: string;
+  tool_calls?: AgentToolCallBadge[];
+}
+
 export interface RoutingRecommendationResponse {
+  agent_insight?: AgentInsight;
   case_id: string;
   state_code: StateCode;
   statutory_due_date: string;
@@ -395,10 +405,13 @@ export interface ChatClarifyRequest {
 export interface ChatClarifyResponse {
   reply_markdown: string;
   tool_calls_executed: AgentToolCallBadge[];
+  /** 'adk' = answered by the deployed ADK agent (Gemini + ReferralGraph tools); 'engine' = built-in fallback */
+  source?: 'adk' | 'engine';
 }
 
 export interface ChatMessage {
   id: string;
+  source?: 'adk' | 'engine';
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;

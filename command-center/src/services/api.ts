@@ -1,6 +1,8 @@
 import type {
   ApprovePathwayDispatchResponse,
+  AgentInsight,
   CanonicalIntakeCase,
+  CaregiverBilingualNote,
   CareNode,
   ChatClarifyRequest,
   ChatClarifyResponse,
@@ -349,5 +351,33 @@ export async function sendClarificationChat(
     });
   } catch {
     return generateClarificationReply(request, liveProviders);
+  }
+}
+
+/** Slow (Gemini + graph tools). Returns an 'unavailable' insight instead of throwing. */
+export async function fetchAgentInsight(intakeCase: CanonicalIntakeCase): Promise<AgentInsight> {
+  try {
+    return await apiRequest<AgentInsight>('/api/routing/agent-insight', {
+      method: 'POST',
+      body: JSON.stringify({ intake_case: intakeCase }),
+    });
+  } catch {
+    return { status: 'unavailable', source: 'adk' };
+  }
+}
+
+export async function fetchAgentCaregiverNote(
+  intakeCase: CanonicalIntakeCase,
+  pathway: PathwayRoute,
+  dueDate: string
+): Promise<CaregiverBilingualNote | null> {
+  try {
+    const res = await apiRequest<{ status: string; note?: CaregiverBilingualNote }>(
+      '/api/routing/agent-caregiver-note',
+      { method: 'POST', body: JSON.stringify({ intake_case: intakeCase, pathway, due_date: dueDate }) }
+    );
+    return res.status === 'ready' && res.note ? res.note : null;
+  } catch {
+    return null;
   }
 }

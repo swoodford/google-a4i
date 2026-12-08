@@ -32,7 +32,7 @@ interface ClarificationCoPilotDrawerProps {
 const QUICK_PROMPTS = [
   'Why did you skip closer Eval Hubs for this toddler?',
   "Why didn't you use ACS limited_english_rate?",
-  'Why does Coordinator 012 look healthy in SQL yet trigger 9 breaches?',
+  'Why does Coordinator 012 look healthy in SQL yet trigger so many breaches?',
   'Summarize the counterfactual risk if sent by paper fax.',
 ];
 
@@ -137,7 +137,7 @@ export const ClarificationCoPilotDrawer: React.FC<
       tool_calls: [
         {
           tool_name: 'ISO GQL ReferralGraph -{2,4}->',
-          summary: `Loaded ${activeState} ReferralGraph (10 CareNodes, 2-to-4 hop candidate paths <=45d)`,
+          summary: `Loaded ${activeState} ReferralGraph (2-to-4 hop candidate paths <=45d)`,
           gql_or_sql_preview: `GRAPH a4i_early_intervention.ReferralGraph
 MATCH (c:CareNode {state_code: '${activeState}'})-[h:ReferralHandoff]->{2,4}(v:CareNode)
 RETURN COUNT(*) AS candidate_multi_hop_chains;`,
@@ -179,6 +179,7 @@ RETURN COUNT(*) AS candidate_multi_hop_chains;`,
         content: response.reply_markdown,
         timestamp: new Date().toTimeString().slice(0, 5),
         tool_calls: response.tool_calls_executed,
+        source: response.source,
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
@@ -269,6 +270,12 @@ RETURN COUNT(*) AS candidate_multi_hop_chains;`,
               )}
             </div>
 
+            {m.role === 'assistant' && m.source && (
+              <div className="text-[10px] font-semibold text-slate-500">
+                {m.source === 'adk' ? 'Answered by the ADK agent · Gemini + live ReferralGraph tools' : 'Answered by the built-in engine'}
+              </div>
+            )}
+
             {/* Expandable Agent Tool-Call Execution Blocks */}
             {m.tool_calls && m.tool_calls.length > 0 && (
               <div className="space-y-1.5 w-full">
@@ -281,7 +288,7 @@ RETURN COUNT(*) AS candidate_multi_hop_chains;`,
         ))}
         {isSending && (
           <div className="text-xs text-slate-500 font-mono">
-            Running ReferralGraph ISO GQL traversal...
+            Asking the ADK agent: Gemini is running ReferralGraph ISO GQL tools (usually 15–30 s)...
           </div>
         )}
       </div>

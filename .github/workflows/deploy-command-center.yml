@@ -55,7 +55,7 @@ jobs:
             --memory 512Mi \
             --min-instances 1 \
             --allow-unauthenticated \
-            --set-env-vars "NODE_ENV=production,BIGQUERY_ENABLED=true,GOOGLE_CLOUD_PROJECT=${{ vars.GCP_PROJECT_ID }},A4I_DATASET=a4i_early_intervention,BIGQUERY_LOCATION=US,FOCUS_STATE=MS"
+            --set-env-vars "NODE_ENV=production,BIGQUERY_ENABLED=true,GOOGLE_CLOUD_PROJECT=${{ vars.GCP_PROJECT_ID }},A4I_DATASET=a4i_early_intervention,BIGQUERY_LOCATION=US,FOCUS_STATE=MS,ADK_AGENT_URL=${{ vars.ADK_AGENT_URL || vars.API_URL }}"
 
       - name: Show URL
         run: |

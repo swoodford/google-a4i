@@ -1,0 +1,56 @@
+name: Deploy ADK agent to Cloud Run
+
+on:
+  push:
+    branches: [main, feature/adk-agent-connect]
+    paths: ["agent/**", ".github/workflows/deploy-agent.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-agent
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  SERVICE: first-milestones-agent
+  REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax-check agent packages
+        run: python3 -m compileall -q agent/first_milestones agent/copilot
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run (builds agent/Dockerfile with Cloud Build)
+        run: |
+          # CORS applies to browser callers only (the simple frontend). The command center calls the agent server-side.
+          ORIGIN=$(gcloud run services describe first-milestones-ui --project "${{ vars.GCP_PROJECT_ID }}" --region "$REGION" --format 'value(status.url)' 2>/dev/null || true)
+          gcloud run deploy "$SERVICE" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "$REGION" \
+            --source agent \
+            --port 8080 \
+            --memory 1Gi --cpu 2 --timeout 120 \
+            --min-instances 1 --max-instances 4 \
+            --allow-unauthenticated \
+            --set-env-vars "GOOGLE_CLOUD_PROJECT=${{ vars.GCP_PROJECT_ID }},ALLOW_ORIGINS=${ORIGIN}"
+
+      - name: Show URL
+        run: |
+          gcloud run services describe "$SERVICE" \
+            --project "${{ vars.GCP_PROJECT_ID }}" --region "$REGION" \
+            --format 'value(status.url)'

@@ -62,6 +62,41 @@ export const Tab2PathwayRouting: React.FC<Tab2PathwayRoutingProps> = ({
           </div>
         </div>
 
+        {/* ADK agent cross-check (Gemini + live ReferralGraph tools), loaded in the background */}
+        {routingData.agent_insight && (
+          <div className="pt-3 border-t border-slate-200 text-xs space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-indigo-800">ADK agent cross-check · Gemini + live ReferralGraph</span>
+              <span
+                className={`px-1.5 py-0.5 rounded font-semibold ${
+                  routingData.agent_insight.status === 'ready'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : routingData.agent_insight.status === 'loading'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {routingData.agent_insight.status === 'ready'
+                  ? 'Live'
+                  : routingData.agent_insight.status === 'loading'
+                    ? 'Agent analyzing the graph… (usually 15–30 s)'
+                    : 'Agent unavailable · built-in engine results shown'}
+              </span>
+            </div>
+            {routingData.agent_insight.status === 'ready' && (
+              <>
+                <p className="text-slate-700 leading-relaxed">{routingData.agent_insight.route_summary}</p>
+                <p className="text-slate-700 leading-relaxed">{routingData.agent_insight.hub_warning}</p>
+                {routingData.agent_insight.tool_calls && routingData.agent_insight.tool_calls.length > 0 && (
+                  <p className="text-[11px] text-slate-500 font-mono">
+                    Tools run: {routingData.agent_insight.tool_calls.map((t) => t.summary.split(':')[0].split('(')[0]).join(', ')}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         {/* Dynamic Graph Traversal Funnel & Query Disclosure */}
         {exec && (
           <div className="pt-3 border-t border-slate-200 space-y-3">

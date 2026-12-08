@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ClipboardCheck,
@@ -12,6 +12,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import type {
+  AgentInsight,
   ActiveInFlightCase,
   CanonicalIntakeCase,
   CareNode,
@@ -31,6 +32,7 @@ import {
 } from './data/mockMultiStateData';
 import {
   approveAndDispatchPathway,
+  fetchAgentInsight,
   fetchLiveProviders,
   fetchObservatoryData,
   fetchRoutingRecommendations,
@@ -113,9 +115,44 @@ export default function App() {
     MsdhForm1037SubmissionReceipt[]
   >([]);
 
-  const [routingData, setRoutingData] = useState<RoutingRecommendationResponse>(
+  const [engineRouting, setRoutingData] = useState<RoutingRecommendationResponse>(
     () => computeRoutingRecommendations(initialPreset.intake_case)
   );
+
+  // ADK agent cross-check (Gemini + ReferralGraph tools): slow, so it loads in the background and is merged
+  // into the engine's routing result when it arrives. Keyed by the fields the agent actually uses.
+  const insightKey = [
+    activeCase.state_code,
+    activeCase.child_home_tract_geoid,
+    activeCase.primary_home_language,
+    activeCase.medicaid_required,
+    activeCase.coordinator_hub_id,
+  ].join('|');
+  const [agentInsight, setAgentInsight] = useState<{
+    key: string;
+    data: AgentInsight;
+  } | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    setAgentInsight({ key: insightKey, data: { status: 'loading', source: 'adk' } });
+    fetchAgentInsight(activeCase).then((data) => {
+      if (mounted) setAgentInsight({ key: insightKey, data });
+    });
+    return () => {
+      mounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [insightKey]);
+  const routingData = useMemo<RoutingRecommendationResponse>(() => {
+    const ins = agentInsight && agentInsight.key === insightKey ? agentInsight.data : undefined;
+    if (!ins) return engineRouting;
+    return {
+      ...engineRouting,
+      agent_insight: ins,
+      regional_bounce_hub_warning:
+        ins.status === 'ready' && ins.hub_warning ? ins.hub_warning : engineRouting.regional_bounce_hub_warning,
+    };
+  }, [engineRouting, agentInsight, insightKey]);
 
   const [observatoryData, setObservatoryData] =
     useState<ObservatoryDatasetResponse>(() =>

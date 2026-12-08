@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -8,11 +8,13 @@ import {
 } from 'lucide-react';
 import {
   CanonicalIntakeCase,
+  CaregiverBilingualNote,
   PathwayRoute,
   RoutingRecommendationResponse,
 } from '../types/domain';
 import { STATE_PROGRAMS } from '../data/mockMultiStateData';
 import { buildCaregiverNote } from '../utils/graphEngine';
+import { fetchAgentCaregiverNote } from '../services/api';
 
 interface OfficialPathwayBriefModalProps {
   isOpen: boolean;
@@ -26,15 +28,31 @@ export const OfficialPathwayBriefModal: React.FC<
   OfficialPathwayBriefModalProps
 > = ({ isOpen, onClose, intakeCase, selectedPath, routingData }) => {
   const [copied, setCopied] = useState(false);
+  // Agent-written bilingual note for the approved route (the template note shows until it arrives).
+  const [agentNote, setAgentNote] = useState<CaregiverBilingualNote | null>(null);
+  const [noteStatus, setNoteStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
+  useEffect(() => {
+    if (!isOpen) return;
+    let mounted = true;
+    setAgentNote(null);
+    setNoteStatus('loading');
+    fetchAgentCaregiverNote(intakeCase, selectedPath, routingData.statutory_due_date).then((n) => {
+      if (!mounted) return;
+      setAgentNote(n);
+      setNoteStatus(n ? 'ready' : 'unavailable');
+    });
+    return () => {
+      mounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, selectedPath.route_id, intakeCase.case_id]);
 
   if (!isOpen) return null;
 
   const meta = STATE_PROGRAMS[intakeCase.state_code];
-  const note = buildCaregiverNote(
-    intakeCase,
-    selectedPath,
-    routingData.statutory_due_date
-  );
+  const note =
+    agentNote ??
+    buildCaregiverNote(intakeCase, selectedPath, routingData.statutory_due_date);
 
   const briefPlainText = `OFFICIAL 45-DAY PATHWAY & BOTTLENECK BRIEF (${meta.program_name})
 Statutory Mandate: IDEA Part C (34 CFR § 303.310) — Due ${routingData.statutory_due_date}
@@ -169,6 +187,9 @@ Case: ${intakeCase.case_id} | Age: ${intakeCase.child_age_months}m | Language: $
             <div className="rounded-lg border border-slate-200 p-4 space-y-1">
               <div className="text-[11px] font-semibold text-indigo-700">
                 03. Regional Bounce-Hub Bottleneck Note
+                {routingData.agent_insight?.status === 'ready' && (
+                  <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">ADK agent</span>
+                )}
               </div>
               <p className="text-slate-700 leading-relaxed">
                 {routingData.regional_bounce_hub_warning}
@@ -193,7 +214,11 @@ Case: ${intakeCase.case_id} | Age: ${intakeCase.child_age_months}m | Language: $
                 05. Plain-Language Bilingual Caregiver Action Note (Zero Bureaucratic Jargon)
               </div>
               <span className="text-[11px] text-slate-500">
-                Ready for SMS / Printed Family Handout
+                {noteStatus === 'ready'
+                  ? 'Written by the ADK agent (Gemini) for this route · ready for SMS / printed handout'
+                  : noteStatus === 'loading'
+                    ? 'Template note shown · ADK agent is writing a route-specific note…'
+                    : 'Template note · ready for SMS / printed handout'}
               </span>
             </div>
 
