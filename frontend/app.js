@@ -69,7 +69,10 @@ function render(b) {
 
 $("#f").addEventListener("submit", async e => {
   e.preventDefault();
-  $("#out").textContent = "Loading…";
+  const t0 = Date.now();
+  const tick = () => { $("#out").textContent = `Analyzing referral network with Gemini… ${Math.round((Date.now() - t0) / 1000)}s (this can take up to a minute)`; };
+  tick(); const timer = setInterval(tick, 1000);
   try { render(await fetchBrief($("#q").value)); }
   catch (err) { $("#out").innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
+  finally { clearInterval(timer); }
 });

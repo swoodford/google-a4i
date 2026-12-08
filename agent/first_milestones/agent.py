@@ -9,6 +9,7 @@ import os
 import google.auth
 import google.auth.transport.requests
 from google.adk.agents import LlmAgent, SequentialAgent
+from google.genai import types
 from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 
@@ -17,6 +18,8 @@ from .tools import (analyze_state, equity_audit, find_bounce_hubs, find_breached
                     get_chain_hops, recommend_pathway)
 
 MODEL = os.environ.get("MODEL", "gemini-2.5-flash")
+# The tools do the analysis; skip model "thinking" to cut latency.
+FAST = types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_budget=0))
 BQ_MCP_URL = os.environ.get("BQ_MCP_URL", "https://bigquery.googleapis.com/mcp")  # unverified default
 
 
@@ -35,6 +38,7 @@ if BQ_MCP_URL:  # Google-managed BigQuery MCP server (connects lazily on first u
 analyst = LlmAgent(
     name="analyst",
     model=MODEL,
+    generate_content_config=FAST,
     tools=tools,
     output_key="analysis",
     instruction="""You support an internal IDEA Part C intake coordinator. The 45-day IFSP limit is 45
@@ -53,6 +57,7 @@ Report every number exactly as returned; never invent data.""",
 formatter = LlmAgent(
     name="formatter",
     model=MODEL,
+    generate_content_config=FAST,
     output_schema=Brief,
     instruction=(
         "Convert this analysis into the Brief schema. Copy names and numbers unchanged. Fill every "
