@@ -39,7 +39,8 @@ jobs:
       # Optional: inject the backend URL into config.js at deploy time.
       - name: Set API_URL
         if: ${{ vars.API_URL != '' }}
-        run: echo 'window.APP_CONFIG = { API_URL: "${{ vars.API_URL }}" };' > frontend/config.js
+        run: |
+          echo 'window.APP_CONFIG = { API_URL: "${{ vars.API_URL }}", APP_NAME: "${{ vars.APP_NAME || 'agent' }}" };' > frontend/config.js
 
       - name: Deploy to Cloud Run (builds frontend/Dockerfile with Cloud Build)
         run: |
