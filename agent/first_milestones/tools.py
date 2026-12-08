@@ -272,22 +272,31 @@ def analyze_state(state_code: str = "MS", tract_geoid: str = "", needs_medicaid:
     top_hub = hubs[0] if hubs else None
     intake = {r["coordinator_id"]: r["avg_clinic_to_intake_days"] for r in rec["electronic_clinic_to_intake"]}
 
-    recommended, hub_checks = [], None
-    for hub in rec["candidates"]:  # nearest first; take the first with a feasible electronic route
-        routes = [f for f in rec["electronic_coordinator_to_hub"]
-                  if f["hub_id"] == hub["provider_id"] and f["coordinator_id"] in intake]
-        if not routes:
-            continue
-        best = min(routes, key=lambda f: f["avg_wait_days"] + intake[f["coordinator_id"]])
-        origin = worst["origin_clinic"] if worst else "Screening clinic"
-        recommended = [
-            {"hop": 1, "from": origin, "to": best["coordinator"], "channel": "e_referral",
-             "wait_days": round(intake[best["coordinator_id"]])},
-            {"hop": 2, "from": best["coordinator"], "to": hub["synthetic_organization_name"],
-             "channel": "e_referral", "wait_days": round(best["avg_wait_days"])}]
-        hub_checks = {"medicaid": hub["accepts_medicaid"], "bilingual": hub["bilingual_services_listed"],
-                      "distance_km": hub["distance_km"]}
-        break
+    # Never route the child through a top bounce hub (ties included); fall back only if no other route exists.
+    top_n = hubs[0]["breached_episodes"] if hubs else 0
+    avoid = {h["provider_id"] for h in hubs if h["breached_episodes"] == top_n and top_n > 0}
+    recommended, hub_checks, avoided = [], None, sorted(avoid)
+    for blocked in (avoid, set()):
+        for hub in rec["candidates"]:  # nearest first; take the first with a feasible electronic route
+            routes = [f for f in rec["electronic_coordinator_to_hub"]
+                      if f["hub_id"] == hub["provider_id"] and f["coordinator_id"] in intake
+                      and f["coordinator_id"] not in blocked]
+            if not routes:
+                continue
+            best = min(routes, key=lambda f: f["avg_wait_days"] + intake[f["coordinator_id"]])
+            origin = worst["origin_clinic"] if worst else "Screening clinic"
+            recommended = [
+                {"hop": 1, "from": origin, "to": best["coordinator"], "channel": "e_referral",
+                 "wait_days": round(intake[best["coordinator_id"]])},
+                {"hop": 2, "from": best["coordinator"], "to": hub["synthetic_organization_name"],
+                 "channel": "e_referral", "wait_days": round(best["avg_wait_days"])}]
+            hub_checks = {"medicaid": hub["accepts_medicaid"], "bilingual": hub["bilingual_services_listed"],
+                          "distance_km": hub["distance_km"]}
+            break
+        if recommended:
+            if not blocked:
+                avoided = []  # had to use a flagged coordinator
+            break
     total = sum(h["wait_days"] for h in recommended)
     audit = equity_audit(state_code)["tracts"][:6]
     return _clean({
@@ -296,6 +305,7 @@ def analyze_state(state_code: str = "MS", tract_geoid: str = "", needs_medicaid:
                         f"{'' if tract_geoid else ' (default: highest-need tract, none given)'}; "
                         f"Medicaid {'required' if needs_medicaid else 'not required'}; "
                         f"bilingual {'required' if needs_bilingual else 'not required'}; "
+                        f"recommended route avoids top bounce hub(s) {', '.join(avoided) if avoided else 'none (no alternative route found)'}; "
                         f"observed route = breached chain starting nearest this tract"
                         f"{' (' + worst['chain_id'] + ')' if worst else ''}."),
         "observed_path": observed, "observed_total_days": sum(h["wait_days"] for h in observed),
