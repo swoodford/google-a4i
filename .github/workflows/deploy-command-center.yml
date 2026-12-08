@@ -1,0 +1,64 @@
+name: Deploy command center to Cloud Run
+
+on:
+  push:
+    branches: [main, feature/command-center]
+    paths: ["command-center/**", ".github/workflows/deploy-command-center.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-command-center
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  SERVICE: first-milestones-cc
+  REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: command-center/package-lock.json
+
+      - name: Type-check and build
+        working-directory: command-center
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run build
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run (builds command-center/Dockerfile with Cloud Build)
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "$REGION" \
+            --source command-center \
+            --port 8080 \
+            --memory 512Mi \
+            --min-instances 1 \
+            --allow-unauthenticated \
+            --set-env-vars "NODE_ENV=production,BIGQUERY_ENABLED=true,GOOGLE_CLOUD_PROJECT=${{ vars.GCP_PROJECT_ID }},A4I_DATASET=a4i_early_intervention,BIGQUERY_LOCATION=US,FOCUS_STATE=MS"
+
+      - name: Show URL
+        run: |
+          gcloud run services describe "$SERVICE" \
+            --project "${{ vars.GCP_PROJECT_ID }}" --region "$REGION" \
+            --format 'value(status.url)'

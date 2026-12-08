@@ -1,0 +1,6 @@
+{
+  "name": "First Milestones — IDEA Part C Coordinator Command Center",
+  "description": "State-agnostic IDEA Part C Early Intervention intake, 45-calendar-day multi-hop referral graph routing, counterfactual bounce analysis, What-If simulation, and post-output equity audit.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
