@@ -247,8 +247,21 @@ def analyze_state(state_code: str = "MS", tract_geoid: str = "", needs_medicaid:
         observed_path, recommended_path (with totals and within_45_days), bounce_hub,
         equity_audit, tract_used, and hub eligibility checks.
     """
-    chains = find_breached_chains(state_code, limit=1)["chains"]
-    worst = chains[0] if chains else None
+    rec = recommend_pathway(state_code, tract_geoid, needs_medicaid, needs_bilingual)
+    tract_used = rec["tract_used"]
+    # Observed path: the breached chain whose origin clinic is nearest the child's tract.
+    chains = find_breached_chains(state_code, limit=60)["chains"]
+    worst = None
+    if chains:
+        ids = list({c["origin_clinic_id"] for c in chains})
+        dist = {r["provider_id"]: r["km"] for r in _run(f"""
+            SELECT p.provider_id, ST_DISTANCE(ST_CENTROID(d.tract_geom), p.provider_geom) / 1000 AS km
+            FROM {DATASET}.pediatric_and_ei_provider_directory p
+            JOIN {DATASET}.acs_under5_tract_demographics d ON d.census_tract_geoid = @tract
+            WHERE p.provider_id IN UNNEST(@ids)""",
+            [bigquery.ScalarQueryParameter("tract", "STRING", tract_used),
+             bigquery.ArrayQueryParameter("ids", "STRING", ids)])}
+        worst = min(chains, key=lambda c: (dist.get(c["origin_clinic_id"], 1e9), -c["chain_wait_days"]))
     observed = []
     if worst:
         observed = [{"hop": h["hop"], "from": h["from_org"], "to": h["to_org"],
@@ -257,7 +270,6 @@ def analyze_state(state_code: str = "MS", tract_geoid: str = "", needs_medicaid:
     hub_res = find_bounce_hubs(state_code)
     hubs = hub_res["hubs"]
     top_hub = hubs[0] if hubs else None
-    rec = recommend_pathway(state_code, tract_geoid, needs_medicaid, needs_bilingual)
     intake = {r["coordinator_id"]: r["avg_clinic_to_intake_days"] for r in rec["electronic_clinic_to_intake"]}
 
     recommended, hub_checks = [], None
@@ -279,7 +291,13 @@ def analyze_state(state_code: str = "MS", tract_geoid: str = "", needs_medicaid:
     total = sum(h["wait_days"] for h in recommended)
     audit = equity_audit(state_code)["tracts"][:6]
     return _clean({
-        "ceiling_days": CEILING, "state": state_code, "tract_used": rec["tract_used"],
+        "ceiling_days": CEILING, "state": state_code, "tract_used": tract_used,
+        "assumptions": (f"State {state_code}; tract {tract_used}"
+                        f"{'' if tract_geoid else ' (default: highest-need tract, none given)'}; "
+                        f"Medicaid {'required' if needs_medicaid else 'not required'}; "
+                        f"bilingual {'required' if needs_bilingual else 'not required'}; "
+                        f"observed route = breached chain starting nearest this tract"
+                        f"{' (' + worst['chain_id'] + ')' if worst else ''}."),
         "observed_path": observed, "observed_total_days": sum(h["wait_days"] for h in observed),
         "bounce_hub": top_hub, "bounce_hub_method": hub_res["method"], "recommended_path": recommended, "recommended_total_days": total,
         "recommended_within_45_days": bool(recommended) and total <= CEILING, "hub_checks": hub_checks,

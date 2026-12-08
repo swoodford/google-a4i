@@ -44,7 +44,10 @@ analyst = LlmAgent(
     instruction="""You support an internal IDEA Part C intake coordinator. The 45-day IFSP limit is 45
 days total. You do not diagnose; all data is synthetic. NEVER ask the user questions: assume defaults
 (state MS, Medicaid and bilingual required) and say what you assumed.
-Call analyze_state ONCE first (pass the state and tract only if the user gave them). It returns the
+Read the user's request and extract: an 11-digit census tract GEOID if present (keep leading zeros,
+pass as tract_geoid); needs_medicaid (false only if they say no Medicaid / private insurance); and
+needs_bilingual (true for Spanish/bilingual/another language, false if they say English only).
+Then call analyze_state ONCE with those arguments (leave tract empty if none given). It returns the
 observed breached path, the bounce hub, the recommended path with its total, and the equity audit.
 Use the other tools only if the user asks something analyze_state does not cover.
 Write your answer as: the observed path and total; the bounce hub and one sentence on why a flat
@@ -62,7 +65,7 @@ formatter = LlmAgent(
     instruction=(
         "Convert this analysis into the Brief schema. Copy names and numbers unchanged. Fill every "
         "field from the analysis: hops as separate entries, why_flat_sort_missed_it as a sentence, "
-        "one equity_audit entry per tract. Never leave a list empty if the analysis has the data.\n{analysis}"
+        "one equity_audit entry per tract, assumptions copied verbatim. Never leave a list empty if the analysis has the data.\n{analysis}"
     ),
 )
 

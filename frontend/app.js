@@ -101,6 +101,7 @@ function render(b) {
       `<li>${esc(x.from)} → ${esc(x.to)}<span class="tag ${x.channel === "paper_fax" ? "fax" : ""}">${esc(x.channel)}</span> ${x.wait_days}d</li>`).join("")}</ol></details>`; };
   $("#out").className = "";
   $("#out").innerHTML = `<div style="display:grid;gap:16px">
+    ${b.assumptions ? `<div class="assume">🔎 <b>Interpreted as:</b> ${esc(b.assumptions)}</div>` : ""}
     ${C.kpis(b)}
     <section><h2>Referral network: where the clock is lost</h2>${C.network(b)}
       <p class="mute">Edge width = days waited. Pulsing ring = top bounce hub. Shared nodes sit between the two routes.</p></section>
@@ -130,3 +131,12 @@ $("#f").addEventListener("submit", async e => {
   catch (err) { $("#out").innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
   finally { clearInterval(timer); }
 });
+
+const EXAMPLES = [
+  "20-month-old in tract 28133950200, needs Spanish speech evaluation, Medicaid",
+  "Toddler in tract 28011950500, English-speaking, Medicaid",
+  "18-month-old in tract 28027950700, private insurance, Spanish-speaking family",
+  "Child in tract 28133950401, no Medicaid, English only",
+];
+$("#chips").innerHTML = EXAMPLES.map(t => `<button type="button">${esc(t)}</button>`).join("");
+$("#chips").addEventListener("click", e => { if (e.target.tagName === "BUTTON") { $("#q").value = e.target.textContent; $("#f").requestSubmit(); } });

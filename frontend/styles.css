@@ -26,3 +26,5 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 4px;
 .kpi b{display:block;font-size:28px;line-height:1.1}.kpi span{color:var(--mute);font-size:13px}
 .kpi.ok{border-top-color:var(--ok)}.kpi.ok b{color:var(--ok)}.kpi.bad{border-top-color:var(--bad)}.kpi.bad b{color:var(--bad)}
 details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-size:14px}
+.assume{background:#eef4ff;border:1px solid #cddcfb;border-radius:10px;padding:10px 14px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{background:#fff;color:var(--accent);border:1px solid var(--line);padding:6px 12px;font-size:13px}

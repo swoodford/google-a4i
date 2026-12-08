@@ -35,3 +35,4 @@ class Brief(BaseModel):
     bounce_hub: BounceHub
     equity_audit: list[TractAudit]
     caregiver_note: str
+    assumptions: str = Field(default="", description="How the request was interpreted: state, tract, needs.")
